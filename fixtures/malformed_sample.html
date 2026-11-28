@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head><title>Unclosed Tags & Malformed Layout</title>
+<body>
+    <div class="scholarship-card" data-notice-id="malformed-test-01">
+        <h2 class="title"><a href="https://example.org/bad-html">Broken HTML Test Fellowship
+        <div class="field provider"><span class="label">Provider: <span class="val">Test Foundation
+        <div class="field education-level"><span class="label">Level: <span class="val">Postgraduate
+        <!-- Unclosed tags intentionally placed here to test parser resilience -->
+        <p>Some rogue unclosed paragraph with raw special characters: << && "" ''
+        <div class="field deadline" data-tz="UTC">
+            <time datetime="2026-11-25T12:00:00Z">25 November 2026 12:00 UTC</time>
+        </div>
+        <div class="field benefit"><span class="val">$5,000 allowance</div>
+        <div class="field eligibility"><span class="val">Open to STEM scholars</div>
+    </div>
+</body>
+</html>

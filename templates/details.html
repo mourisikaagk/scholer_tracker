@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ext_icon %}
+
+{% block title %}{{ notice.title }} — ScholarTrack{% endblock %}
+
+{% block content %}
+<div class="detail">
+    <p class="breadcrumb"><a href="{{ url_for('index') }}">← All scholarships</a></p>
+
+    <article class="detail-card">
+        <div class="detail-top">
+            <div>
+                <div class="card-head">
+                    <span class="pill pill-{{ notice.status_class }}">{{ notice.status_pill }}</span>
+                    {% if notice.notice_status == 'revised' %}<span class="pill pill-revised">REVISED</span>{% endif %}
+                </div>
+                <h1 class="detail-title">{{ notice.title }}</h1>
+                <p class="muted">{{ notice.provider }}</p>
+            </div>
+            <a href="{{ notice.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-lg">
+                {{ 'Official page' if notice.state in ('closed', 'withdrawn') else 'Apply on official website' }} {{ ext_icon() }}
+            </a>
+        </div>
+
+        <div class="deadline-box" {% if notice.due_utc %}data-due-iso="{{ notice.due_utc }}"{% endif %}>
+            <div>
+                <span class="label">Deadline (your time)</span>
+                {% if notice.due_at %}
+                    <div class="big">{{ notice.due_text }}</div>
+                    <small>Provider's time: {{ notice.source_due_text }} ({{ notice.timezone }})</small>
+                {% else %}
+                    <div class="big">Not announced yet</div>
+                    <small>No exact date is published. Check the official page — we never guess a date.</small>
+                {% endif %}
+            </div>
+            <div>
+                <span class="label">Time left</span>
+                <div class="big countdown-val" aria-live="off">
+                    {% if notice.due_at %}…{% else %}—{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="facts">
+            <div class="fact"><div class="label">Study level</div><div class="value">{{ notice.education_level }}</div></div>
+            <div class="fact"><div class="label">Funding</div><div class="value">{{ notice.funding_type }}</div></div>
+            <div class="fact"><div class="label">Subject area</div><div class="value">{{ notice.discipline }}</div></div>
+            <div class="fact"><div class="label">Who can apply (region)</div><div class="value">{{ notice.region }}</div></div>
+        </div>
+
+        <div class="block">
+            <h3>What it offers</h3>
+            {% set parts = notice.benefit_text.split('; ') %}
+            {% if parts|length > 1 %}<ul class="bullets">{% for b in parts %}<li>{{ b }}</li>{% endfor %}</ul>{% else %}<p>{{ notice.benefit_text }}</p>{% endif %}
+        </div>
+        <div class="block">
+            <h3>Eligibility highlights</h3>
+            {% set eparts = notice.eligibility_excerpt.split('; ') %}
+            {% if eparts|length > 1 %}<ul class="bullets">{% for b in eparts %}<li>{{ b }}{{ '.' if not b.endswith('.') }}</li>{% endfor %}</ul>{% else %}<p>{{ notice.eligibility_excerpt }}</p>{% endif %}
+            <p class="note">These are highlights copied from the official page, not an eligibility decision. Read the full rules on the official website.</p>
+        </div>
+
+        <details class="accordion" {% if change_history %}open{% endif %}>
+            <summary><span>Change history <span class="muted">({{ change_history|length }})</span></span></summary>
+            <div class="accordion-body">
+                {% if change_history %}
+                <ul class="history">
+                    {% for c in change_history %}
+                    <li>
+                        <div class="when">{{ c.detected_at[:16].replace('T', ' ') }} UTC</div>
+                        <strong>{{ c.change_type|replace('_', ' ')|capitalize }}</strong>
+                        <div class="change">{{ c.reason_summary }}</div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="muted">No changes detected since this notice was first collected.</p>
+                {% endif %}
+            </div>
+        </details>
+
+        <details class="accordion">
+            <summary>How we verified this</summary>
+            <div class="accordion-body">
+                <dl class="kv">
+                    <dt>Official source</dt><dd><a href="{{ notice.url }}" target="_blank" rel="noopener noreferrer">{{ notice.url }}</a></dd>
+                    <dt>First collected</dt><dd>{{ notice.captured_at[:16].replace('T', ' ') }} UTC</dd>
+                    <dt>Last checked</dt><dd>{{ notice.verified_at[:16].replace('T', ' ') }} UTC</dd>
+                    <dt>Page response</dt><dd>HTTP {{ notice.last_status_code }}</dd>
+                    <dt>Content fingerprint</dt><dd><code>{{ notice.content_hash }}</code></dd>
+                    <dt>Notice ID</dt><dd><code>{{ notice.notice_id }}</code></dd>
+                    {% if notice.notes %}<dt>Reader's note</dt><dd>{{ notice.notes }}</dd>{% endif %}
+                </dl>
+            </div>
+        </details>
+    </article>
+</div>
+{% endblock %}

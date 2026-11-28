@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" data-display-tz="{{ display_tz }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ScholarTrack — Scholarship deadlines{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ asset_v }}">
+</head>
+<body>
+    <header class="app-header">
+        <div class="nav-container">
+            <a href="{{ url_for('index') }}" class="brand" aria-label="ScholarTrack home">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
+                </span>
+                <span class="brand-text">
+                    <span class="brand-name">ScholarTrack</span>
+                    <span class="brand-sub">Deadline &amp; Verification Tracker</span>
+                </span>
+            </a>
+            <span class="verified-badge">Verified Notice Tracker</span>
+
+            <nav class="nav-links" aria-label="Main">
+                <a href="{{ url_for('index') }}" class="nav-item {% if request.endpoint in ('index', 'notice_details') %}active{% endif %}">Dashboard</a>
+                <a href="{{ url_for('operator_dashboard') }}" class="nav-item {% if request.endpoint == 'operator_dashboard' %}active{% endif %}"><span>Operator<span class="portal-word"> Portal</span></span><span class="live-dot {% if fresh_failed %}bad{% endif %}" title="{{ 'A source has a problem' if fresh_failed else 'All sources healthy' }}"></span></a>
+            </nav>
+
+            <div class="header-actions">
+                <form method="get" action="" class="tz-form">
+                    {% for k, v in request.args.items() if k != 'tz' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+                    <label for="global-tz-select" class="tz-label">Display TZ:</label>
+                    <select id="global-tz-select" name="tz" class="tz-select" onchange="this.form.submit()" title="Show times in this timezone">
+                        <option value="Asia/Kolkata" {% if display_tz == "Asia/Kolkata" %}selected{% endif %}>IST (Asia/Kolkata)</option>
+                        <option value="UTC" {% if display_tz == "UTC" %}selected{% endif %}>UTC</option>
+                        <option value="Europe/London" {% if display_tz == "Europe/London" %}selected{% endif %}>London (Europe/London)</option>
+                        <option value="America/New_York" {% if display_tz == "America/New_York" %}selected{% endif %}>New York (America/New_York)</option>
+                        <option value="Asia/Tokyo" {% if display_tz == "Asia/Tokyo" %}selected{% endif %}>Tokyo (Asia/Tokyo)</option>
+                        <option value="Australia/Sydney" {% if display_tz == "Australia/Sydney" %}selected{% endif %}>Sydney (Australia/Sydney)</option>
+                    </select>
+                    <noscript><button type="submit" class="btn btn-secondary btn-sm">Apply</button></noscript>
+                </form>
+                <button class="bell-btn" id="bell-toggle" onclick="toggleAlertDrawer()" aria-label="Open alerts" title="Alerts">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                    <span class="notification-badge" id="alert-counter" data-zero="{{ 'true' if not unread_alert_count else 'false' }}">{{ unread_alert_count or 0 }}</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Data freshness: always visible, never labels stale data as live -->
+    <div class="fresh-banner {% if fresh_stale or fresh_failed %}fresh-stale{% endif %}" role="status">
+        <div class="fresh-inner">
+            <span><span class="dot" aria-hidden="true"></span>Last checked
+                <strong id="fresh-ago" data-iso="{{ fresh_last_refresh or '' }}">{{ 'never' if not fresh_last_refresh else fresh_last_refresh[:16].replace('T', ' ') + ' UTC' }}</strong></span>
+            {% if demo_mode %}
+                <span class="flag-demo">Demo data — fictional, not real scholarships</span>
+            {% else %}
+                <span>Live data from official websites</span>
+            {% endif %}
+            {% if fresh_stale and fresh_last_refresh %}<span class="flag">Data may be out of date</span>{% endif %}
+            {% if not fresh_last_refresh %}<span>First check is running… this page updates by itself.</span>{% endif %}
+            {% if fresh_failed %}<span class="flag">Problem reading: {{ fresh_failed|join(', ') }}</span>{% endif %}
+        </div>
+    </div>
+
+    <!-- Appears when the data changes while the page is open -->
+    <div class="update-bar hidden" id="update-bar" role="status" aria-live="polite">
+        <div class="update-inner">
+            <span>New information is available.</span>
+            <button class="btn btn-primary btn-sm" onclick="window.location.reload()">Refresh page</button>
+        </div>
+    </div>
+
+    <aside class="alert-drawer" id="alert-drawer" aria-label="Alerts">
+        <div class="drawer-header">
+            <h3>Alerts</h3>
+            <button class="btn-close" onclick="toggleAlertDrawer()" aria-label="Close alerts">&times;</button>
+        </div>
+        <div class="drawer-content" id="alert-items-container">
+            {% if alerts %}
+                {% for alert in alerts %}
+                    <div class="alert-card {% if not alert.is_read %}unread{% endif %}">
+                        <div class="alert-row">
+                            <span class="alert-type">{{ alert.alert_type|replace('_', ' ')|capitalize }}</span>
+                            <span>{{ alert.created_at[:16].replace('T', ' ') }} UTC</span>
+                        </div>
+                        <h4 class="alert-headline">{{ alert.title }}</h4>
+                        <p class="alert-msg">{{ alert.message }}</p>
+                        <div class="alert-footer">
+                            <a href="{{ alert.source_url }}" target="_blank" rel="noopener noreferrer">Official source ↗</a>
+                            {% if not alert.is_read %}<button class="btn-text" onclick="markAlertRead('{{ alert.alert_id }}', this)">Mark read</button>{% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p class="empty-state">No alerts yet. You will see a message here when a deadline changes.</p>
+            {% endif %}
+        </div>
+    </aside>
+    <div class="drawer-backdrop" id="drawer-backdrop" onclick="toggleAlertDrawer()"></div>
+
+    <main class="main-content">
+        <div class="container">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <footer class="app-footer">
+        <div class="footer-container">
+            <span>ScholarTrack — collects public notices only. Always confirm deadlines on the official website before applying.</span>
+            <span>Checks every {{ refresh_minutes }} min</span>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

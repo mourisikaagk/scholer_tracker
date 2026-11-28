@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Not found — ScholarTrack{% endblock %}
+{% block content %}
+<div class="empty-box" style="max-width:520px;margin:60px auto">
+    <h3>Not found</h3>
+    <p>{{ message or "We couldn't find that page." }}</p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">Back to scholarships</a>
+</div>
+{% endblock %}

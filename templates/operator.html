@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Operator — ScholarTrack{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Operator</h1>
+    <p class="summary-line">
+        <span>Mode: <strong>{{ 'Demo (fixture files)' if demo_mode else 'Live (official websites)' }}</strong></span>
+        <span>Server time: <strong id="op-timestamp">…</strong></span>
+    </p>
+</div>
+
+<section class="sim-card" aria-labelledby="sim-heading">
+    <h2 id="sim-heading">⚡ Operator Demonstration &amp; Simulation Controls</h2>
+    <p class="muted">Trigger a source refresh, simulate deadline revisions, or simulate external source failure for viva checkpoints.</p>
+    <div class="tool-row">
+        <button class="btn btn-primary" onclick="triggerManualRefresh()">🔄 Trigger Manual Refresh Now</button>
+        <button class="btn btn-warn" onclick="triggerSimulateRevision()" {% if not demo_mode %}disabled title="Demo mode only — start with SCHOLARTRACK_MODE=demo"{% endif %}>⚡ Simulate Revised Notices (Mentor Challenge 2)</button>
+        <button class="btn btn-danger" onclick="triggerSimulateFailure()">🚨 Simulate Source Failure (Mentor Checkpoint 6)</button>
+        <button class="btn btn-secondary" onclick="triggerResetFixtures()" {% if not demo_mode %}disabled title="Demo mode only — start with SCHOLARTRACK_MODE=demo"{% endif %}>↺ Reset to Baseline State</button>
+    </div>
+    {% if not demo_mode %}
+    <p class="note">Live mode: revised-notice and reset simulations are switched off on purpose, so they can never overwrite real data. Start the app with <code>SCHOLARTRACK_MODE=demo</code> to use them.</p>
+    {% endif %}
+    <div id="action-status-msg" class="feedback hidden" role="status"></div>
+</section>
+
+<div class="stat-row">
+    <div class="stat"><div class="num">{{ sources|length }}</div><div class="lbl">Sources</div></div>
+    <div class="stat {% if metrics.failed_sources %}bad{% endif %}"><div class="num">{{ metrics.failed_sources }}</div><div class="lbl">Failed sources</div></div>
+    <div class="stat"><div class="num">{{ metrics.total_notices }}</div><div class="lbl">Notices stored</div></div>
+    <div class="stat"><div class="num">{{ missing_deadlines|length }}</div><div class="lbl">Dates to confirm</div></div>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Operator sections">
+    <button class="tab" role="tab" data-tab="sources" aria-selected="true">Sources</button>
+    <button class="tab" role="tab" data-tab="review" aria-selected="false">Review queue</button>
+    <button class="tab" role="tab" data-tab="logs" aria-selected="false">Logs</button>
+    <button class="tab" role="tab" data-tab="alerts" aria-selected="false">Alert delivery</button>
+</div>
+
+<section class="tab-panel active" id="panel-sources" role="tabpanel">
+    <div class="table-wrap"><table class="data">
+        <thead><tr><th>Source</th><th>Status</th><th>Notices</th><th>Speed</th><th>Failures in a row</th><th>Last check (UTC)</th><th>Last error</th></tr></thead>
+        <tbody>
+        {% for s in sources %}
+            <tr>
+                <td><strong>{{ s.name }}</strong><br><a href="{{ s.base_url }}" target="_blank" rel="noopener noreferrer">{{ s.base_url }}</a></td>
+                <td><span class="op-status op-{{ s.status|lower }}">{{ s.status|replace('_', ' ') }}</span></td>
+                <td>{{ s.items_collected }}</td>
+                <td>{{ s.response_time_ms }} ms</td>
+                <td>{{ s.consecutive_failures }}</td>
+                <td>{{ s.last_refresh_at[:19].replace('T', ' ') if s.last_refresh_at else 'Pending' }}</td>
+                <td>{{ s.last_error or '—' }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</section>
+
+<section class="tab-panel" id="panel-review" role="tabpanel">
+    <p class="muted" style="margin-bottom:10px">Notices whose exact deadline is not published. They stay as “not announced” — a date is never guessed.</p>
+    {% if missing_deadlines %}
+    <div class="table-wrap"><table class="data">
+        <thead><tr><th>Notice</th><th>Provider</th><th>Why</th><th></th></tr></thead>
+        <tbody>
+        {% for n in missing_deadlines %}
+            <tr>
+                <td><strong>{{ n.title }}</strong><br><code>{{ n.notice_id }}</code></td>
+                <td>{{ n.provider }}</td>
+                <td>{{ n.notes or 'No deadline on the page.' }}</td>
+                <td><a href="{{ n.url }}" target="_blank" rel="noopener noreferrer">Official page ↗</a><br><a href="{{ url_for('notice_details', notice_id=n.notice_id) }}">Inspect</a></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% else %}<p class="empty-state">Nothing to review.</p>{% endif %}
+</section>
+
+<section class="tab-panel" id="panel-logs" role="tabpanel">
+    <div class="table-wrap"><table class="data">
+        <thead><tr><th>Time (UTC)</th><th>Source</th><th>Level</th><th>Items</th><th>Message</th></tr></thead>
+        <tbody>
+        {% for log in logs %}
+            <tr class="log-{{ log.level|lower }}">
+                <td>{{ log.timestamp[:19].replace('T', ' ') }}</td><td><code>{{ log.source_id }}</code></td>
+                <td>{{ log.level }}</td><td>{{ log.items_count }}</td><td>{{ log.message }}</td>
+            </tr>
+        {% else %}<tr><td colspan="5">No log entries yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</section>
+
+<section class="tab-panel" id="panel-alerts" role="tabpanel">
+    <p class="muted" style="margin-bottom:10px">Alerts are delivered to the in-app queue only. No email or SMS is sent.</p>
+    <div class="table-wrap"><table class="data">
+        <thead><tr><th>#</th><th>Alert</th><th>Type</th><th>Channel</th><th>Status</th><th>Time (UTC)</th></tr></thead>
+        <tbody>
+        {% for d in deliveries %}
+            <tr><td>{{ d.delivery_id }}</td><td>{{ d.title }}</td><td>{{ d.alert_type }}</td><td>{{ d.channel }}</td><td>{{ d.status }}</td><td>{{ d.delivered_at[:19].replace('T', ' ') }}</td></tr>
+        {% else %}<tr><td colspan="6">No alerts delivered yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</section>
+
+{% endblock %}

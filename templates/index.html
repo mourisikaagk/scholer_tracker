@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ext_icon %}
+
+{% block title %}ScholarTrack — Scholarship & fellowship deadlines{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <h1>Scholarships &amp; fellowships</h1>
+    <p class="summary-line" aria-label="Summary">
+        <span><strong>{{ summary.open }}</strong> open</span>
+        {% if summary.closing_soon %}<span><strong>{{ summary.closing_soon }}</strong> closing soon</span>{% endif %}
+        {% if summary.tba %}<span><strong>{{ summary.tba }}</strong> date to be confirmed</span>{% endif %}
+        <span><strong>{{ summary.closed }}</strong> closed</span>
+    </p>
+</div>
+
+<form method="GET" action="{{ url_for('index') }}" class="filters" id="filters-form">
+    <div class="filter-row">
+        <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <label for="search-input" class="sr-only">Search scholarships</label>
+            <input type="search" name="q" id="search-input" value="{{ current_query }}" placeholder="Search by name or provider" class="form-control">
+            {% if current_query %}<a href="{{ url_for('index') }}" class="clear-search" aria-label="Clear search">&times;</a>{% endif %}
+        </div>
+
+        <label for="level-select" class="sr-only">Study level</label>
+        <select name="level" id="level-select" class="form-select" onchange="this.form.submit()">
+            {% for v, lbl in [('All','Any level'),('Undergraduate','Undergraduate'),('Postgraduate','Master’s / Postgraduate'),('Doctoral','PhD / Doctoral'),('Postdoctoral','Postdoctoral')] %}
+            <option value="{{ v }}" {% if current_level == v %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="funding-select" class="sr-only">Funding</label>
+        <select name="funding" id="funding-select" class="form-select" onchange="this.form.submit()">
+            {% for v, lbl in [('All','Any funding'),('Full Tuition','Full tuition'),('Stipend','Living stipend'),('Research Grant','Research grant'),('Partial Aid','Partial aid')] %}
+            <option value="{{ v }}" {% if current_funding == v %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="btn btn-primary">Search</button>
+    </div>
+
+    <details class="more-filters" {% if active_filters %}open{% endif %}>
+        <summary>More filters {% if active_filters %}<span class="count-badge">{{ active_filters }}</span>{% endif %}</summary>
+        <div class="more-grid">
+            <div class="field">
+                <label for="disc-select">Subject area</label>
+                <select name="discipline" id="disc-select" class="form-select" onchange="this.form.submit()">
+                    {% for v, lbl in [('All','Any subject'),('All Disciplines','All subjects'),('STEM','STEM & technology'),('Humanities','Humanities & arts'),('Medical Sciences','Medical sciences'),('Social Sciences','Social sciences')] %}
+                    <option value="{{ v }}" {% if current_discipline == v %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="status-select">Notice status</label>
+                <select name="status" id="status-select" class="form-select" onchange="this.form.submit()">
+                    {% for v, lbl in [('All','Any status'),('active','Active'),('revised','Deadline revised'),('closed','Closed'),('withdrawn','Withdrawn')] %}
+                    <option value="{{ v }}" {% if current_status == v %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="due-select">Closes within</label>
+                <select name="due" id="due-select" class="form-select" onchange="this.form.submit()">
+                    {% for v, lbl in [('All','Any time'),('7','7 days'),('14','14 days'),('30','30 days'),('60','60 days'),('90','90 days')] %}
+                    <option value="{{ v }}" {% if current_due == v %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="sort-select">Sort by</label>
+                <select name="sort" id="sort-select" class="form-select" onchange="this.form.submit()">
+                    {% for v, lbl in [('due_asc','Nearest deadline'),('due_desc','Latest deadline'),('captured_desc','Recently added')] %}
+                    <option value="{{ v }}" {% if current_sort == v %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <label class="check"><input type="checkbox" name="hide_closed" value="1" {% if hide_closed %}checked{% endif %} onchange="this.form.submit()"> Hide closed</label>
+        </div>
+        {% if active_filters or current_query or current_level != 'All' or current_funding != 'All' %}
+            <p style="margin-top:10px"><a href="{{ url_for('index') }}" class="reset-link">Reset all filters</a></p>
+        {% endif %}
+    </details>
+</form>
+
+{% if timeline %}
+<details class="panel">
+    <summary>Closing next <span class="muted" style="font-weight:500">({{ timeline|length }})</span></summary>
+    <ol class="timeline-list">
+        {% for t in timeline %}
+        <li>
+            <a class="tl-title" href="{{ url_for('notice_details', notice_id=t.id) }}">{{ t.title }}</a>
+            <span class="tl-bar" role="img" aria-label="{{ t.title }}: {{ t.days }} days left"><span style="width: {{ t.pct }}%"></span></span>
+            <span class="tl-days">{{ t.days }} day{{ '' if t.days == 1 else 's' }} · {{ t.due }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+</details>
+{% endif %}
+
+{% if notices %}
+<section class="cards-grid" aria-label="Scholarship list">
+    {% for n in notices %}
+    <article class="card state-{{ n.state }}">
+        <div class="card-top">
+            <div class="card-top-left">
+                <span class="chip-type">{{ n.notice_type|capitalize }}</span>
+                <span class="pill pill-{{ n.status_class }}">{{ n.status_pill }}</span>
+                {% if n.notice_status == 'revised' %}<span class="pill pill-revised">REVISED</span>{% endif %}
+            </div>
+            <span class="source-id">{{ n.source_id|upper }}</span>
+        </div>
+
+        <h3 class="card-title">
+            <a href="{{ n.url }}" target="_blank" rel="noopener noreferrer" title="Opens the official website in a new tab">{{ n.title }}{{ ext_icon() }}</a>
+        </h3>
+        <p class="card-provider">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V10m4 11V10m6 11V10m4 11V10M2 10l10-6 10 6"/></svg>
+            {{ n.provider }}
+        </p>
+
+        <div class="tags">
+            <span class="tag tag-level">{{ n.education_level }}</span>
+            <span class="tag tag-subject">{{ n.discipline }}</span>
+            <span class="tag tag-fund">{{ n.funding_type }}</span>
+        </div>
+
+        <div class="countdown cd-{{ n.state }}">
+            {% if n.is_open %}
+                <div class="cd-row"><span>Time Remaining:</span><span class="timer" data-due="{{ n.due_utc }}">{{ n.state_label }}</span></div>
+                <div class="cd-sub">Due: <strong>{{ n.due_text }}</strong></div>
+            {% elif n.state == 'closed' %}
+                <div class="cd-row"><span>Applications</span><span class="timer-static">Closed</span></div>
+                <div class="cd-sub">{% if n.due_at %}Closed on: <strong>{{ n.due_text }}</strong>{% else %}The page says applications are closed.{% endif %}</div>
+            {% elif n.state == 'tba' %}
+                <div class="cd-row"><span>Deadline</span><span class="timer-static">Not announced</span></div>
+                <div class="cd-sub">Exact date not published. Check the official page.</div>
+            {% else %}
+                <div class="cd-row"><span>Status</span><span class="timer-static">{{ n.state_label }}</span></div>
+                <div class="cd-sub">Open the details page for more information.</div>
+            {% endif %}
+        </div>
+
+        <div class="benefits">
+            <span class="blabel">Benefits</span>
+            <p>{{ n.benefit_text }}</p>
+        </div>
+
+        <div class="card-actions">
+            {% if n.state == 'closed' or n.state == 'withdrawn' %}
+                <a href="{{ n.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Official page {{ ext_icon() }}</a>
+            {% else %}
+                <a href="{{ n.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Apply {{ ext_icon() }}</a>
+            {% endif %}
+            <a href="{{ url_for('notice_details', notice_id=n.notice_id) }}" class="btn btn-ghost">Details →</a>
+        </div>
+    </article>
+    {% endfor %}
+</section>
+{% if hidden_closed %}
+    <p class="hidden-note">{{ hidden_closed }} closed notice{{ '' if hidden_closed == 1 else 's' }} hidden. <a href="{{ url_for('index', **request.args.to_dict()|dict_without('hide_closed')) }}">Show closed</a></p>
+{% endif %}
+{% else %}
+<div class="empty-box">
+    {% if fresh_last_refresh %}
+        <h3>No scholarships match</h3>
+        <p>Try a different search or clear the filters.</p>
+        <a href="{{ url_for('index') }}" class="btn btn-primary">Reset filters</a>
+    {% else %}
+        <h3>Checking the official websites…</h3>
+        <p>This takes a few seconds the first time. The page will update by itself.</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
